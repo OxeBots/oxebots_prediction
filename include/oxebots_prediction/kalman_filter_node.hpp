@@ -44,6 +44,10 @@ private:
     bool _is_ball_initialized{false};
     bool _is_robots_initialized{false};
 
+    double _last_ball_meas_x{0.0};
+    double _last_ball_meas_y{0.0};
+    rclcpp::Time _last_ball_change_time;
+
     rclcpp::Time _last_ball_time;
     rclcpp::Time _last_robots_time;
 };

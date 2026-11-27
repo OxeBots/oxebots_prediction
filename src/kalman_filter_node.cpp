@@ -62,6 +62,9 @@ void KalmanFilterNode::ball_data_callback(const oxebots_interfaces::msg::BallPos
         _is_ball_initialized = true;
         _ball_filter.init(msg->x, msg->y);
         _last_ball_time = current_time;
+        _last_ball_meas_x = msg->x;
+        _last_ball_meas_y = msg->y;
+        _last_ball_change_time = current_time;
         RCLCPP_INFO(get_logger(), "Filtro da bola inicializado em (%.1f, %.1f).", msg->x, msg->y);
         return;
     }
@@ -72,16 +75,30 @@ void KalmanFilterNode::ball_data_callback(const oxebots_interfaces::msg::BallPos
     // Reset se houve pausa longa ou descontinuidade temporal
     if (dt > 1.0) {
         _ball_filter.init(msg->x, msg->y);
+        _last_ball_meas_x = msg->x;
+        _last_ball_meas_y = msg->y;
+        _last_ball_change_time = current_time;
         dt = 0.0;
     }
+
+    const bool pos_changed = (msg->x != _last_ball_meas_x || msg->y != _last_ball_meas_y);
+    if (pos_changed) {
+        _last_ball_meas_x = msg->x;
+        _last_ball_meas_y = msg->y;
+        _last_ball_change_time = current_time;
+    }
+    const double since_change = (current_time - _last_ball_change_time).seconds();
 
     // 1. Predição canônica com atrito de rolamento no carpete
     if (dt > 0.0) {
         _ball_filter.predict(dt);
     }
 
-    // 2. Atualização com medição da visão
-    _ball_filter.update(msg->x, msg->y, dt);
+    // 2. Atualização com medição da visão: ignora frames repetidos por <= 0.10 s para
+    // não derrubar a velocidade estimada durante pacotes duplicados da visão.
+    if (pos_changed || since_change > 0.10) {
+        _ball_filter.update(msg->x, msg->y, dt);
+    }
 
     // 3. Publicação dos estados preditos
     oxebots_interfaces::msg::BallPrediction prediction_msg;
